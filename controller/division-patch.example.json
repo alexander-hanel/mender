@@ -1,0 +1,7 @@
+{
+  "sample_id": "division",
+  "source_sha256": "REPLACE_WITH_SHA256_OF_DIVISION_DEMO",
+  "image_name": "mender-division.dll",
+  "handoff_routine": "MenderShimReady",
+  "health_line": "division-v1 passed"
+}

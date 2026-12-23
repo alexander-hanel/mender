@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mender"
+version = "0.2.0"
+description = "Windows runtime diagnosis, native repair shims, and agent-driven binary analysis"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["mcp>=1.30,<2", "jsonschema>=4", "cryptography>=43,<48"]
+
+[project.scripts]
+mender-mcp = "mender.server:main"
+mender-controller = "controller.server:main"
+mender-controller-mcp = "controller.mcp:main"
+mender-dispatcher = "controller.dispatcher:main"
+mender-model-agent = "controller.model_agent:main"
+mender-windows-build = "controller.windows_build:main"
+
+[tool.setuptools]
+packages = ["mender", "controller"]
+
+[tool.setuptools.package-data]
+controller = ["inline_runtime.c"]
+
+[tool.setuptools.data-files]
+"share/mender/minhook-1.3.4" = ["vendor/minhook-1.3.4/LICENSE.txt"]
+"share/mender/minhook-1.3.4/include" = ["vendor/minhook-1.3.4/include/*.h"]
+"share/mender/minhook-1.3.4/src" = ["vendor/minhook-1.3.4/src/*.c", "vendor/minhook-1.3.4/src/*.h"]
+"share/mender/minhook-1.3.4/src/hde" = ["vendor/minhook-1.3.4/src/hde/*.c", "vendor/minhook-1.3.4/src/hde/*.h"]

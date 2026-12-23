@@ -1,0 +1,40 @@
+{
+  "base_url": "http://127.0.0.1:8000/v1",
+  "model": "YOUR_MODEL_ID",
+  "api_key_env": "MENDER_MODEL_API_KEY",
+  "signing_key": "state/patch-signing.key",
+  "max_attempts": 3,
+  "zword": {
+    "command": [
+      "zword-mcp"
+    ],
+    "tools": [
+      "decompile",
+      "find_function",
+      "callers",
+      "callees",
+      "list_functions",
+      "read_function"
+    ],
+    "max_tool_calls": null,
+    "tool_reply_bytes": 8192,
+    "max_context_bytes": 32768,
+    "call_timeout_seconds": null,
+    "analysis_timeout_seconds": null
+  },
+  "validation_command": [
+    "bash",
+    "tests/validate_candidate_hyperv.sh",
+    "{root}",
+    "{incident}",
+    "{shim}",
+    "{result}"
+  ],
+  "build_backend": "windows",
+  "build_config": "windows-build.json",
+  "discovery": {
+    "enabled": true,
+    "build_candidate": true
+  },
+  "max_output_tokens": null
+}

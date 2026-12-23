@@ -1,0 +1,32 @@
+{
+  "host_id": "lab-host-01",
+  "state_dir": "C:/ProgramData/Mender",
+  "max_queue_gb": 4,
+  "uploaded_retention_days": 30,
+  "controller": {
+    "url": "https://controller.example.com:8765",
+    "token": "REPLACE_WITH_THIS_HOSTS_UNIQUE_RANDOM_SECRET_OF_AT_LEAST_32_CHARACTERS",
+    "signing_certificate": "C:/Deploy/Mender/patch-signing.crt"
+  },
+  "samples": {
+    "division": {
+      "executable": "C:/Apps/Division/noncooperating.exe",
+      "working_directory": "C:/Apps/Division",
+      "dump_dir": "C:/ProgramData/Mender/dumps/division",
+      "writer_identity": "CONTOSO\\division-user",
+      "upload_binary": false,
+      "activation_mode": "startup",
+      "offline_patch_hours": 24,
+      "max_run_seconds": 30,
+      "args": [
+        "42",
+        "0"
+      ],
+      "lifecycle": "finite"
+    }
+  },
+  "max_dump_mb": 2048,
+  "runner": "C:/ProgramData/Mender/bin/mender-runner.exe",
+  "startup_launcher": "C:/ProgramData/Mender/bin/mender-startup.exe",
+  "validation_host": false
+}

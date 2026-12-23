@@ -1,0 +1,14 @@
+{
+  "command": [
+    "mender-model-agent",
+    "--root",
+    "{root}",
+    "--incident",
+    "{incident_id}",
+    "--config",
+    "/etc/mender/model.json"
+  ],
+  "working_directory": "/var/lib/mender",
+  "timeout_seconds": null,
+  "max_attempts": 3
+}

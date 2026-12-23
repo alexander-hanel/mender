@@ -1,0 +1,26 @@
+{
+  "state_dir": "C:/ProgramData/Mender",
+  "max_queue_gb": 4,
+  "uploaded_retention_days": 30,
+  "controller": {
+    "url": "http://127.0.0.1:8765",
+    "token": "REPLACE_WITH_RANDOM_SECRET"
+  },
+  "samples": {
+    "division": {
+      "executable": "C:/Apps/Division/noncooperating.exe",
+      "dump_dir": "C:/ProgramData/Mender/dumps/division",
+      "upload_binary": true,
+      "args": [
+        "42",
+        "0"
+      ],
+      "activation_mode": "startup",
+      "lifecycle": "finite"
+    }
+  },
+  "max_dump_mb": 2048,
+  "runner": "C:/ProgramData/Mender/bin/mender-runner.exe",
+  "startup_launcher": "C:/ProgramData/Mender/bin/mender-startup.exe",
+  "validation_host": false
+}

@@ -1,0 +1,10 @@
+{
+  "isolation": "windows-job-vm",
+  "command": [
+    "bash",
+    "tools/build_on_hyperv.sh",
+    "{request}",
+    "{output}"
+  ],
+  "timeout_seconds": 300
+}

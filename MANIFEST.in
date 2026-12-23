@@ -1,0 +1,11 @@
+include README.md NOTICE.md CMakeLists.txt Makefile .gitignore .gitattributes
+recursive-include agents *.md
+recursive-include controller *.py *.c *.example.json
+recursive-include docs *.md *.html *.png *.mp4
+recursive-include host *.cpp *.h *.ps1 *.example.json
+recursive-include src *.c
+recursive-include tests *.py *.c *.cpp *.ps1 *.sh
+recursive-include tools *.py *.ps1 *.sh
+recursive-include vendor *.c *.h *.txt *.rc *.def *.in *.md *.yml *.yaml *.bat *.sh *.sln *.vcproj *.vcxproj *.filters Makefile .gitignore .editorconfig
+recursive-include .github *.yml
+global-exclude *.py[cod]
