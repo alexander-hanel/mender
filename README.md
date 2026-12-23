@@ -23,7 +23,7 @@ flowchart LR
 ```
 
 ## Demo 
-https://github.com/user-attachments/assets/5f605c3b-f565-42c5-9d99-dc11b1f7ed3f
+https://github.com/user-attachments/assets/25b5ad44-abe9-4731-8715-bee49dcf6904
 
 **[Download the themed demonstration — 4:39, 1080p](docs/media/mender-demo.mp4).** Fresh crash
 capture, [Zword](https://github.com/sai2fast/zword) decompilation, newly written C, Windows compilation, inline hook
