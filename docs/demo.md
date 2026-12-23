@@ -1,11 +1,17 @@
 # Recorded runtime repair demonstration
 
-[Watch the video (4:39, 1080p)](media/mender-demo.mp4)
+[Video — journal edit (4:39, 1080p)](media/mender-demo.mp4)
 
 The recording shows a fresh Windows 11 Hyper-V run for CVE-2026-139913 against
 `wkssvc.dll` version `10.0.26100.8521`. The guest started without a repair source,
 build request or candidate DLL. The clip is silent; waiting periods were trimmed
 and repeated validation is labeled at 2×. The original timestamps remain visible.
+
+The current edit matches the [technical case study](showcase.html) in typography,
+colour and figures. It was rendered from the retained Hyper-V frames, with cropped
+console panels and a light monochrome palette. Captured text and elapsed clocks
+are preserved. The chapter boundaries and playback speeds are unchanged; this is
+a new visual edit of the same recorded experiment.
 
 ## What happened
 

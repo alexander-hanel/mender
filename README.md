@@ -25,10 +25,15 @@ flowchart LR
 ## Demo 
 https://github.com/user-attachments/assets/5f605c3b-f565-42c5-9d99-dc11b1f7ed3f
 
-**[Watch the demonstration — 4:39, 1080p](docs/media/mender-demo.mp4).** Fresh crash
+**[Download the themed demonstration — 4:39, 1080p](docs/media/mender-demo.mp4).** Fresh crash
 capture, [Zword](https://github.com/sai2fast/zword) decompilation, newly written C, Windows compilation, inline hook
 installation, and six regression checks. The video is silent. Its
 [technical notes and measured results](docs/demo.md) explain what was tested.
+The download uses the journal theme; the hosted preview above is the earlier edit.
+
+The [technical case study](docs/showcase.html) documents the procedure, recorded
+observations, buffer checks and hook implementation. It is a standalone HTML
+document with interactive figures and source excerpts, and can be read offline.
 
 ## What is included
 

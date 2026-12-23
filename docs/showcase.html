@@ -1,0 +1,790 @@
+<!doctype html>
+<html lang="en" data-motion="on">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="description" content="A technical case study of Mender: crash analysis, C wrapper construction, inline hook installation and observed results in the Windows Workstation Service.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Mender — Native runtime repair on Windows</title>
+<style>
+:root {
+  --bg: #f4efe5;
+  --paper: #fffdf7;
+  --panel: #eee7db;
+  --line: #c8bfb0;
+  --ink: #202a2c;
+  --muted: #68665d;
+  --accent: #ad412c;
+  --mint: #23655c;
+  --red: #a72e2a;
+  --amber: #765114;
+  --serif: Georgia, "Times New Roman", serif;
+  --sans: "Segoe UI", Arial, sans-serif;
+  --mono: Consolas, "Liberation Mono", Menlo, monospace;
+  --gutter: clamp(22px, 5.4vw, 84px);
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 28px; color-scheme: light; }
+body {
+  margin: 0; color: var(--ink); background: var(--bg);
+  font-family: var(--serif); font-size: 17px; line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+}
+body::before {
+  content: ""; display: block; height: 7px;
+  background: linear-gradient(90deg, var(--accent) 0 9%, var(--ink) 9% 100%);
+}
+button, input { font: inherit; }
+button, a { -webkit-tap-highlight-color: transparent; }
+button { cursor: pointer; color: inherit; }
+button:disabled { cursor: default; opacity: .5; }
+a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+a:hover { color: var(--accent); }
+button:focus-visible, a:focus-visible, input:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 5px;
+}
+::selection { background: #e7b9a8; color: #202a2c; }
+svg { display: block; max-width: 100%; }
+h1, h2, h3, p { margin: 0; }
+h1, h2, h3 { font-weight: 400; }
+p { color: var(--muted); }
+strong { font-weight: 600; color: var(--ink); }
+code { font-family: var(--mono); font-size: .86em; }
+.wrap { max-width: 1440px; margin: auto; padding-inline: var(--gutter); }
+.eyebrow { font: 10px/1.7 var(--mono); letter-spacing: 1.3px; text-transform: uppercase; color: var(--muted); }
+.eyebrow span, .accent { color: var(--accent); }
+.mono { font-family: var(--mono); }
+.mint { color: var(--mint); }
+.red { color: var(--red); }
+.small { font-size: 13px; }
+.skip { position: fixed; top: -100px; left: 20px; z-index: 100; background: var(--ink); color: white; padding: 10px 18px; }
+.skip:focus { top: 12px; }
+.progress { position: fixed; left: 0; top: 0; height: 3px; width: 0; background: var(--accent); z-index: 100; }
+.topbar { border-bottom: 1px solid var(--ink); }
+.nav { display: flex; align-items: center; gap: 30px; min-height: 118px; }
+.brand { display: flex; align-items: center; gap: 17px; text-decoration: none; font: 44px/1 var(--serif); letter-spacing: -1.5px; }
+.brand svg { width: 31px; height: 35px; }
+.brand small { display: block; margin-top: 10px; font: 9px/1.5 var(--mono); letter-spacing: 1px; text-transform: uppercase; }
+.nav-links { margin-left: auto; display: flex; align-items: center; gap: 25px; }
+.nav-links a { text-decoration: none; font: 12px var(--sans); }
+.nav-source { border-left: 1px solid var(--line); padding-left: 24px; }
+.motion { font: 10px var(--mono); padding: 8px 0; border: 0; background: none; color: var(--muted); white-space: nowrap; }
+.motion::before { content: ""; display: inline-block; width: 5px; height: 5px; background: var(--accent); margin-right: 7px; }
+.motion[aria-pressed=false]::before { background: var(--muted); }
+.folio-line { display: flex; justify-content: space-between; gap: 20px; padding-top: 26px; font: 9px/1.7 var(--mono); color: var(--muted); letter-spacing: .9px; }
+.hero { display: grid; grid-template-columns: minmax(0,1.4fr) minmax(0,1fr); gap: 62px; align-items: center; padding-block: 43px 54px; }
+.hero-copy { min-width: 0; }
+.hero-label { display: flex; justify-content: space-between; gap: 24px; border-top: 1px solid var(--line); padding-top: 13px; }
+.hero h1 { font: 400 clamp(44px,4.9vw,70px)/1.04 var(--serif); letter-spacing: -2.5px; margin: 24px 0 28px; max-width: 650px; text-wrap: balance; }
+.abstract { color: #424944; font-size: 17px; line-height: 1.75; max-width: 630px; }
+.abstract strong { font: 10px var(--mono); color: var(--accent); letter-spacing: 1px; text-transform: uppercase; }
+.actions { display: flex; align-items: center; gap: 29px; flex-wrap: wrap; margin-top: 24px; }
+.button, .text-link { display: inline-flex; align-items: center; gap: 20px; font: 12px/1.5 var(--sans); text-decoration: none; border-bottom: 1px solid var(--ink); padding: 9px 0; }
+.button span, .text-link span { color: var(--accent); }
+.button:hover, .text-link:hover { border-color: var(--accent); }
+.hero-foot { margin-top: 25px; font: 9px/1.9 var(--mono); color: var(--muted); }
+.hero-visual { min-width: 0; border-left: 1px solid var(--line); padding: 0 0 0 27px; position: relative; }
+.hero-visual::before { content: "+"; position: absolute; top: -12px; left: -7px; color: var(--accent); font: 20px var(--mono); }
+.visual-head { display: flex; justify-content: space-between; gap: 15px; padding: 13px 0; border-block: 1px solid var(--line); font: 9px/1.6 var(--mono); color: var(--muted); }
+.visual-head span:first-child { color: var(--accent); }
+.hero-visual svg { width: 100%; background-image: radial-gradient(#c2b9a7 0.7px, transparent .7px); background-size: 18px 18px; }
+.visual-foot { border-top: 1px solid var(--line); padding-top: 12px; font: italic 12px/1.7 var(--serif); color: var(--muted); }
+.svg-mono { font-family: var(--mono); }
+.svg-sans { font-family: var(--sans); }
+.flow-pulse { stroke-dasharray: 10 260; animation: flow 8s linear infinite; }
+.scan-dot { animation: breathe 4s ease-in-out infinite; }
+.table-scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; text-align: left; }
+caption { padding: 14px 0; text-align: left; font: italic 14px/1.6 var(--serif); color: var(--muted); }
+caption span { color: var(--ink); font-style: normal; }
+thead { border-top: 2px solid var(--ink); border-bottom: 1px solid var(--ink); }
+thead th { padding: 12px 14px 12px 0; color: var(--muted); font: 10px/1.6 var(--mono); text-transform: uppercase; letter-spacing: .5px; }
+tbody th { font: 13px/1.7 var(--sans); width: 25%; padding: 17px 26px 17px 0; font-weight: 500; }
+tbody td { padding: 17px 20px 17px 0; font: 14px/1.75 var(--serif); color: #4b514a; }
+tbody td:nth-child(2) { width: 17%; color: var(--ink); font: 21px/1.4 var(--mono); white-space: nowrap; letter-spacing: -1px; }
+tbody tr { border-bottom: 1px solid var(--line); }
+tbody tr:last-child { border-bottom: 1px solid var(--ink); }
+.measurement-table { margin-bottom: 16px; }
+.section { border-bottom: 1px solid var(--line); padding: 64px 0 65px 72px; position: relative; }
+.section::before { content: attr(data-section); position: absolute; left: 0; top: 63px; font: 20px/1 var(--mono); color: var(--accent); }
+.section-head { display: grid; grid-template-columns: 1.1fr 1fr; align-items: end; gap: 65px; margin-bottom: 32px; }
+.section h2 { font: 400 clamp(31px,3.1vw,44px)/1.13 var(--serif); letter-spacing: -1.2px; margin-top: 12px; text-wrap: balance; }
+.section-head > p { font: 15px/1.85 var(--serif); }
+.case-meta { display: flex; gap: 15px; flex-wrap: wrap; border-block: 1px solid var(--line); padding: 12px 0; margin-bottom: 25px; font: 9px/1.8 var(--mono); color: var(--muted); }
+.case-meta b { font-weight: 400; color: var(--ink); }
+.case-meta span + span { padding-left: 15px; border-left: 1px solid var(--line); }
+.case-meta .case-state { margin-left: auto; color: var(--accent); }
+.trace-layout { display: grid; grid-template-columns: 192px minmax(0,1fr); gap: 30px; }
+.trace-steps { display: flex; flex-direction: column; }
+.trace-step { display: flex; gap: 12px; align-items: baseline; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: none; padding: 15px 8px 15px 0; position: relative; }
+.trace-step:first-child { border-top: 1px solid var(--line); }
+.trace-step[aria-selected=true]::before { content: ""; position: absolute; left: -11px; top: 18px; width: 3px; height: 16px; background: var(--accent); }
+.trace-step:hover { background: #e9e0d244; }
+.step-no { color: #858075; font: 10px var(--mono); }
+.step-title { display: block; font: 14px var(--sans); }
+.trace-step[aria-selected=true] .step-title, .trace-step[aria-selected=true] .step-no { color: var(--accent); }
+.step-sub { display: block; margin-top: 6px; color: var(--muted); font: 10px/1.65 var(--mono); }
+.trace-side-note { margin-top: 23px; font: italic 12px/1.8 var(--serif); }
+.trace-panel { min-width: 0; background: var(--paper); border: 1px solid var(--line); box-shadow: 5px 5px 0 #e7dfd0; }
+.window-bar { display: flex; justify-content: space-between; gap: 15px; padding: 12px 20px; border-bottom: 1px solid var(--line); color: var(--muted); font: 9px/1.7 var(--mono); }
+.trace-main { padding: 23px; }
+.trace-title-line { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
+.trace-title-line h3 { font: 25px/1.2 var(--serif); letter-spacing: -.4px; }
+.badge { font: 8px/1.6 var(--mono); letter-spacing: .6px; color: var(--accent); padding: 4px 0; border-bottom: 1px solid #ca8e79; }
+.trace-description { font: 14px/1.85 var(--serif); margin-top: 15px; min-height: 80px; }
+.terminal { min-width: 0; margin-top: 18px; border-block: 1px solid var(--line); background: #f7f3eb; }
+.terminal-label { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 14px; border-bottom: 1px dotted var(--line); font: 9px/1.7 var(--mono); color: var(--muted); }
+.terminal pre { color: #293c43; font: 12px/1.9 var(--mono); margin: 0; padding: 16px; overflow: auto; min-height: 195px; tab-size: 4; }
+.trace-fact { margin-top: 17px; display: flex; align-items: baseline; gap: 11px; font: italic 12px/1.8 var(--serif); color: var(--muted); }
+.trace-fact::before { content: "†"; font-size: 16px; color: var(--accent); }
+.trace-controls { display: flex; align-items: center; gap: 16px; border-top: 1px solid var(--line); padding: 15px 22px; }
+.play-button, .control-button { font: 11px var(--mono); padding: 8px 12px; background: transparent; border: 1px solid var(--line); }
+.play-button { min-width: 100px; border-color: #8a8a7b; }
+.play-button:hover, .control-button:hover { background: var(--panel); }
+.trace-controls input { width: 100%; min-width: 35px; accent-color: var(--accent); cursor: pointer; }
+.trace-count { white-space: nowrap; font: 10px var(--mono); color: var(--muted); }
+.trace-note { margin-top: 24px; max-width: 950px; font: 13px/1.85 var(--serif); }
+.trace-note strong { font-weight: 400; font-style: italic; }
+.export { padding: 7px 0; margin-top: 12px; background: none; border: 0; border-bottom: 1px solid var(--line); font: 10px var(--mono); }
+.export:hover { color: var(--accent); }
+.lab-grid { display: grid; grid-template-columns: minmax(0,.86fr) minmax(0,1.14fr); gap: 55px; }
+.lab-story > p { font-size: 15px; line-height: 1.85; margin-top: 24px; }
+.equation { margin-top: 24px; padding-block: 15px; border-block: 1px solid var(--line); display: grid; grid-template-columns: 1fr 1fr; gap: 17px; }
+.equation div { font: 33px/1.4 var(--mono); color: var(--ink); letter-spacing: -1.5px; }
+.equation div + div { border-left: 1px solid var(--line); padding-left: 20px; }
+.equation small { display: block; font: 9px/1.6 var(--mono); letter-spacing: 0; margin-top: 5px; color: var(--muted); }
+.memory-lab { min-width: 0; padding: 23px; border: 1px solid var(--line); background: var(--paper); position: relative; }
+.memory-lab::before { content: ""; width: 18px; height: 3px; position: absolute; background: var(--accent); top: -2px; left: 23px; }
+.lab-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.segmented { display: flex; gap: 15px; border-bottom: 1px solid var(--line); }
+.segmented button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 1px; margin-bottom: -1px; font: 10px var(--mono); color: var(--muted); white-space: nowrap; }
+.segmented button[aria-pressed=true] { color: var(--accent); border-bottom-color: var(--accent); }
+.lab-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 23px; margin-top: 26px; }
+.lab-inputs label { font: 9px/1.6 var(--mono); color: var(--muted); }
+.number-wrap { display: flex; align-items: baseline; margin-top: 7px; padding: 8px 0; border-bottom: 1px solid var(--ink); }
+.number-wrap input { min-width: 0; width: 100%; border: 0; padding: 0; color: var(--ink); background: none; font: 29px var(--mono); }
+.number-wrap span { font: 10px var(--mono); }
+.presets { display: flex; gap: 10px 15px; flex-wrap: wrap; margin-top: 15px; }
+.presets button { background: none; border: 0; border-bottom: 1px dotted var(--line); color: var(--muted); padding: 3px 0; font: 9px/1.6 var(--mono); }
+.presets button:hover { color: var(--accent); }
+.memory-label { margin-top: 28px; margin-bottom: 10px; display: flex; justify-content: space-between; gap: 12px; font: 9px var(--mono); color: var(--muted); }
+.memory-strip { display: flex; gap: 3px; height: 55px; overflow: hidden; }
+.memory-header { flex: 0 0 20%; border: 1px solid #79827b; display: grid; place-items: center; background: #e0e5df; font: 10px var(--mono); }
+.memory-payload { flex: 1; display: flex; gap: 3px; }
+.memory-payload i { flex: 1; border: 1px solid #667f75; background: #d8e1d5; }
+.memory-beyond { display: grid; place-items: center; flex: 0 0 30%; border: 1px dashed #b46950; color: var(--red); font: 9px var(--mono); background: repeating-linear-gradient(135deg, transparent, transparent 6px, #ab402b20 6px, #ab402b20 7px); }
+.memory-legend { display: flex; gap: 15px; font: 8px/1.6 var(--mono); color: var(--muted); margin-top: 9px; }
+.memory-legend span:last-child { margin-left: auto; }
+.lab-result { margin-top: 25px; padding-top: 18px; border-top: 1px solid var(--line); min-height: 133px; }
+.result-label { font: 9px/1.8 var(--mono); color: var(--mint); }
+.lab-result h3 { font: 24px/1.3 var(--serif); margin-top: 8px; letter-spacing: -.4px; }
+.lab-result p { font-size: 13px; line-height: 1.85; margin-top: 9px; }
+.lab-result[data-state=danger] .result-label, .lab-result[data-state=danger] h3 { color: var(--red); }
+.lab-result[data-state=warning] .result-label { color: var(--amber); }
+.lab-disclaimer { font: italic 11px/1.85 var(--serif); border-top: 1px dotted var(--line); padding-top: 15px; margin-top: 18px; }
+.memory-strip[data-short=true] .memory-header { background: #eed4c7; border-color: #ad654f; color: var(--red); }
+.memory-strip[data-overread=true] .memory-payload i { background: #eed4c7; border-color: #ad654f; }
+.memory-strip[data-overread=true] .memory-beyond { animation: breathe 2.5s ease-in-out infinite; }
+.hook-board { border: 1px solid var(--line); background: var(--paper); min-width: 0; }
+.hook-scroll { overflow-x: auto; background-image: linear-gradient(#ddd6c780 1px,transparent 1px),linear-gradient(90deg,#ddd6c780 1px,transparent 1px); background-size: 24px 24px; }
+.hook-svg { width: 100%; min-width: 720px; }
+.hook-node { cursor: pointer; outline: none; }
+.hook-node rect { fill: #fffcf6; stroke: #727d78; stroke-width: 1; }
+.hook-node:hover rect, .hook-node:focus-visible rect { stroke: var(--accent); stroke-width: 2; }
+.hook-node[aria-pressed=true] rect { fill: #f8e9dc; stroke: var(--accent); stroke-width: 2; }
+.hook-node text { pointer-events: none; }
+.hook-explanation { border-top: 1px solid var(--line); padding: 22px; display: grid; grid-template-columns: 180px 1fr; gap: 30px; min-height: 135px; }
+.hook-explanation h3 { font: 12px/1.8 var(--mono); color: var(--accent); }
+.hook-explanation p { font: 14px/1.85 var(--serif); }
+.diagram-note { border-top: 1px solid var(--line); padding: 12px 22px; display: flex; justify-content: space-between; gap: 20px; font: italic 11px/1.7 var(--serif); color: var(--muted); }
+.diagram-hint { display: none; }
+.abi { display: grid; grid-template-columns: 245px minmax(0,1fr); gap: 35px; margin-top: 28px; padding-top: 26px; border-top: 1px solid var(--line); }
+.abi-heading h3 { font-size: 21px; line-height: 1.3; }
+.abi-heading p { font: 13px/1.8 var(--serif); margin-top: 12px; }
+.abi-body { min-width: 0; }
+.abi-switch { display: flex; align-items: center; justify-content: space-between; gap: 15px; flex-wrap: wrap; }
+.abi-registers { display: grid; grid-template-columns: repeat(4,1fr); margin-top: 20px; border-block: 1px solid var(--line); }
+.register { min-width: 0; padding: 13px 10px; }
+.register + .register { border-left: 1px solid var(--line); }
+.register b { font: 13px var(--mono); color: var(--accent); display: block; }
+.register span { font: 9px/1.8 var(--mono); color: var(--muted); display: block; margin-top: 7px; }
+.abi-foot { font: 10px/1.9 var(--mono); color: var(--muted); margin-top: 13px; }
+.source-panel { min-width: 0; border-block: 1px solid var(--ink); background: var(--paper); }
+.source-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding-right: 16px; border-bottom: 1px solid var(--line); }
+.source-tabs { display: flex; overflow: auto; min-width: 0; }
+.source-tab { background: none; border: 0; border-right: 1px solid var(--line); padding: 16px 22px; color: var(--muted); font: 11px var(--mono); white-space: nowrap; }
+.source-tab[aria-selected=true] { background: #ece4d5; color: var(--accent); box-shadow: inset 0 2px var(--accent); }
+.copy { background: none; border: 0; border-bottom: 1px solid var(--line); padding: 6px 0; font: 10px var(--mono); white-space: nowrap; }
+.copy:hover { color: var(--accent); }
+.source-caption { display: flex; justify-content: space-between; gap: 20px; color: var(--muted); padding: 12px 20px; border-bottom: 1px dotted var(--line); font: 9px/1.8 var(--mono); }
+.code-view { margin: 0; padding: 18px 0 24px; overflow: auto; font: 13px/1.85 var(--mono); color: #28363e; tab-size: 4; }
+.code-view code { font: inherit; }
+.code-line { display: block; position: relative; min-height: 22px; width: max-content; min-width: 100%; padding-inline: 64px 24px; }
+.code-line::before { content: attr(data-line); position: absolute; left: 0; width: 42px; text-align: right; color: #928979; user-select: none; }
+.code-line.highlight { background: #f4e5d8; border-left: 2px solid var(--accent); padding-left: 62px; }
+.token-comment { color: #77735f; font-style: italic; }
+.token-keyword { color: #8e3f36; }
+.token-number { color: #7b5820; }
+.token-string { color: #38674e; }
+.token-function { color: #205f71; }
+.source-context { display: grid; grid-template-columns: repeat(3,1fr); gap: 30px; padding: 25px 20px; border-top: 1px solid var(--line); }
+.source-context b { font: 12px var(--sans); color: var(--ink); }
+.source-context p { font: 13px/1.8 var(--serif); margin-top: 9px; }
+.evaluation-table tbody td { vertical-align: top; }
+.evaluation-table tbody th { vertical-align: top; }
+.provenance { margin-top: 32px; }
+.provenance details { border-top: 1px solid var(--line); }
+.provenance details:last-child { border-bottom: 1px solid var(--line); }
+.provenance summary { list-style: none; cursor: pointer; padding: 20px 0; font: 20px/1.4 var(--serif); display: flex; align-items: baseline; justify-content: space-between; gap: 25px; }
+.provenance summary::-webkit-details-marker { display: none; }
+.provenance summary::after { content: "+"; color: var(--accent); font: 16px var(--mono); }
+.provenance details[open] summary::after { content: "−"; }
+.detail-body { max-width: 930px; padding: 0 35px 24px 0; font: 15px/1.9 var(--serif); color: var(--muted); }
+.detail-body p + p { margin-top: 15px; }
+.detail-body code { font: 10px/1.7 var(--mono); overflow-wrap: anywhere; color: var(--ink); }
+.hash-record { border-left: 1px solid var(--accent); padding-left: 16px; margin-top: 18px; }
+.hash-record b { display: block; font: 9px/1.7 var(--mono); color: var(--muted); margin-bottom: 5px; }
+.references { margin-left: 72px; padding-block: 48px 55px; }
+.references h2 { font: 30px/1.3 var(--serif); letter-spacing: -.6px; margin-top: 12px; }
+.references ol { margin: 25px 0 0; padding-left: 25px; columns: 2; column-gap: 65px; }
+.references li { break-inside: avoid; padding-left: 5px; margin: 0 0 22px; font: 14px/1.7 var(--serif); }
+.references li::marker { color: var(--accent); font: 10px var(--mono); }
+.references li span { display: block; color: var(--muted); font-size: 12px; margin-top: 5px; }
+.footer { display: flex; justify-content: space-between; gap: 30px; padding-block: 21px 25px; border-top: 2px solid var(--ink); color: var(--muted); font: 9px/1.9 var(--mono); }
+.footer span + span { text-align: right; }
+.footer a { text-decoration: none; }
+.toast { position: fixed; bottom: 22px; left: 50%; transform: translate(-50%,20px); opacity: 0; pointer-events: none; background: var(--ink); color: var(--paper); padding: 12px 20px; z-index: 40; max-width: calc(100% - 30px); text-align: center; font: 11px/1.7 var(--mono); transition: opacity .2s,transform .2s; }
+.toast.visible { opacity: 1; transform: translate(-50%,0); }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+.no-script { padding-block: 20px; background: #ece4d5; color: var(--ink); font-size: 14px; }
+@keyframes flow { to { stroke-dashoffset: -540; } }
+@keyframes breathe { 0%,100% { opacity: .5; } 50% { opacity: 1; } }
+html[data-motion=off] { scroll-behavior: auto; }
+html[data-motion=off] *, html[data-motion=off] *::before, html[data-motion=off] *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+@media(prefers-reduced-motion:reduce) { html { scroll-behavior: auto; } *,*::before,*::after { animation: none !important; transition: none !important; } }
+@media(min-width:1600px) { .hero { padding-block: 55px 66px; } }
+@media(max-width:1100px) {
+  .hero { gap: 35px; grid-template-columns: 1.25fr 1fr; }
+  .hero h1 { font-size: 53px; }
+  .hero-label { font-size: 9px; letter-spacing: .5px; }
+  .hero-visual { padding-left: 18px; }
+  .section-head { gap: 35px; }
+  .section { padding-left: 55px; }
+  .trace-layout { grid-template-columns: 165px minmax(0,1fr); gap: 24px; }
+  .lab-grid { gap: 30px; }
+  .lab-top { align-items: flex-start; flex-direction: column; gap: 12px; }
+  .abi { grid-template-columns: 210px minmax(0,1fr); gap: 25px; }
+  .source-context { gap: 20px; }
+  .references { margin-left: 55px; }
+  .nav-links { gap: 18px; }
+}
+@media(max-width:800px) {
+  .nav { min-height: 99px; gap: 20px; }
+  .nav-links a:not(.nav-source) { display: none; }
+  .nav-source { padding-left: 16px; }
+  .brand { font-size: 37px; gap: 12px; }
+  .brand small { font-size: 8px; }
+  .folio-line { font-size: 8px; letter-spacing: .3px; }
+  .hero { grid-template-columns: 1fr; gap: 35px; padding-block: 31px 35px; }
+  .hero h1 { font-size: clamp(44px,7.5vw,61px); max-width: 700px; }
+  .hero-copy .abstract { max-width: 700px; }
+  .hero-visual { padding: 0; border-left: 0; max-width: 510px; width: 100%; margin: 0 auto; }
+  .hero-visual::before { display: none; }
+  .hero-label { font-size: 10px; }
+  .section { padding: 47px 0; }
+  .section::before { top: 48px; font-size: 12px; }
+  .section-head .eyebrow, .lab-story > .eyebrow { padding-left: 35px; }
+  .section-head { gap: 22px; grid-template-columns: 1fr; }
+  .section h2 { font-size: 37px; text-wrap: initial; }
+  .section-head > p { max-width: 640px; }
+  .trace-layout { grid-template-columns: 1fr; }
+  .trace-steps { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); border-top: 1px solid var(--line); }
+  .trace-step { padding: 13px 8px 13px 0; gap: 9px; }
+  .trace-step:first-child { border-top: 0; }
+  .trace-step[aria-selected=true]::before { top: auto; bottom: -1px; left: 0; width: 35px; height: 2px; }
+  .step-sub { display: none; }
+  .trace-side-note { display: none; }
+  .export { margin-top: 12px; }
+  .trace-description { min-height: 0; }
+  .case-meta { gap: 9px 15px; }
+  .case-meta span + span { border-left: 0; padding-left: 0; }
+  .case-meta .case-state { margin-left: 0; }
+  .lab-grid { grid-template-columns: 1fr; gap: 28px; }
+  .lab-story > p { max-width: 650px; }
+  .equation { max-width: 380px; }
+  .lab-top { flex-direction: row; align-items: center; }
+  .hook-explanation { grid-template-columns: 1fr; gap: 9px; }
+  .diagram-note { flex-wrap: wrap; gap: 8px; }
+  .diagram-hint { display: block; color: var(--accent); }
+  .abi { grid-template-columns: 1fr; gap: 24px; }
+  .abi-heading p { max-width: 650px; }
+  .source-context { grid-template-columns: 1fr; gap: 20px; }
+  .references { margin-left: 0; }
+  .references ol { column-gap: 35px; }
+}
+@media(max-width:480px) {
+  .nav { min-height: 90px; gap: 12px; }
+  .brand { font-size: 32px; gap: 8px; }
+  .brand svg { width: 23px; height: 30px; }
+  .brand small { display: none; }
+  .nav-links { gap: 12px; }
+  .nav-links .nav-source { font-size: 11px; padding-left: 10px; white-space: nowrap; }
+  .motion { font-size: 10px; }
+  .motion::before { margin-right: 5px; width: 4px; height: 4px; }
+  .folio-line { font-size: 8px; gap: 12px; }
+  .folio-line span:last-child { text-align: right; max-width: 47%; }
+  .hero-label { font-size: 8px; letter-spacing: .2px; gap: 10px; }
+  .hero h1 { font-size: 44px; letter-spacing: -1.8px; margin-top: 22px; }
+  .abstract { font-size: 15px; line-height: 1.85; }
+  .hero-foot { font-size: 10px; }
+  .actions { gap: 22px; margin-top: 19px; }
+  .button,.text-link { font-size: 11px; gap: 10px; }
+  caption { font-size: 12px; }
+  thead th { font-size: 8px; padding: 10px 9px 10px 0; }
+  tbody th { font-size: 12px; width: 30%; padding: 13px 13px 13px 0; }
+  tbody td { font-size: 12px; padding: 13px 9px 13px 0; line-height: 1.8; }
+  tbody td:nth-child(2) { font-size: 14px; letter-spacing: -.5px; width: 20%; }
+  .section h2 { font-size: 32px; }
+  .section-head > p { font-size: 14px; }
+  .case-meta { font-size: 8px; }
+  .step-title { font-size: 12px; }
+  .step-no { font-size: 9px; }
+  .trace-step { gap: 6px; padding-right: 5px; }
+  .trace-main { padding: 18px; }
+  .trace-title-line { gap: 12px; }
+  .trace-title-line h3 { font-size: 24px; }
+  .trace-description { font-size: 13px; }
+  .window-bar { padding: 10px 16px; font-size: 8px; }
+  .terminal-label { font-size: 8px; padding: 9px 10px; }
+  .terminal pre { font-size: 10px; padding: 12px; }
+  .trace-controls { padding: 14px 16px; gap: 10px; flex-wrap: wrap; }
+  .trace-controls input { width: auto; flex: 1; }
+  .play-button { min-width: 88px; padding: 8px; font-size: 10px; }
+  .control-button { padding: 8px; }
+  .trace-count { font-size: 9px; }
+  .trace-note { font-size: 12px; }
+  .lab-story > p { font-size: 14px; }
+  .memory-lab { padding: 18px; }
+  .lab-top { align-items: flex-start; flex-direction: column; }
+  .lab-inputs { gap: 18px; }
+  .lab-inputs label { font-size: 8px; }
+  .number-wrap input { font-size: 25px; }
+  .memory-beyond { font-size: 8px; }
+  .memory-legend { font-size: 7px; gap: 8px; }
+  .result-label { font-size: 8px; }
+  .lab-result h3 { font-size: 23px; }
+  .hook-explanation { padding: 18px; }
+  .diagram-note { padding: 12px 18px; }
+  .abi-registers { grid-template-columns: repeat(2,1fr); }
+  .register:nth-child(3) { border-left: 0; }
+  .register:nth-child(n+3) { border-top: 1px solid var(--line); }
+  .abi-switch { align-items: flex-start; flex-direction: column; }
+  .source-toolbar { padding-right: 9px; gap: 9px; }
+  .source-tab { padding: 14px 9px; font-size: 9px; }
+  .copy { font-size: 9px; }
+  .source-caption { padding: 10px 12px; font-size: 8px; }
+  .source-caption span:last-child { display: none; }
+  .code-view { font-size: 11px; }
+  .code-line { padding-left: 44px; }
+  .code-line.highlight { padding-left: 42px; }
+  .code-line::before { width: 29px; }
+  .provenance summary { font-size: 18px; }
+  .detail-body { padding-right: 0; font-size: 14px; }
+  .references h2 { font-size: 26px; }
+  .references ol { columns: 1; }
+  .footer { font-size: 8px; gap: 22px; }
+  .footer span { max-width: 50%; }
+}
+@media print {
+  body { background: white; font-size: 11pt; }
+  body::before,.topbar,.actions,.trace-controls,.motion,.toast,.copy,.export,.progress { display: none; }
+  .wrap { max-width: none; padding: 0; }
+  .folio-line { margin-top: 0; }
+  .hero { padding-block: 22px; }
+  .hero h1 { font-size: 36pt; }
+  .section { padding-block: 28px; }
+  .section::before { top: 29px; }
+  .section h2 { font-size: 23pt; }
+  .code-view { max-height: none; font-size: 8pt; }
+  .trace-panel { box-shadow: none; }
+  .hook-scroll { background: none; }
+  .references { padding-block: 30px; }
+  .footer { margin-top: 20px; }
+}
+
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="progress" id="reading-progress" aria-hidden="true"></div>
+<header class="topbar"><nav class="wrap nav" aria-label="Main navigation">
+  <a class="brand" href="#top" aria-label="Mender home"><svg viewBox="0 0 30 32" fill="none" aria-hidden="true"><path d="M2 29V3l13 16L28 3v26" stroke="currentColor" stroke-width="2.5"/><path d="m9 24 6-7 6 7M15 14v12" stroke="#b3442a" stroke-width="2"/></svg><span>Mender<small>Runtime systems / technical notes</small></span></a>
+  <div class="nav-links"><a href="#trace">Procedure</a><a href="#hook">Installation</a><a href="#evidence">Results</a><button class="motion" id="motion-toggle" type="button" aria-pressed="true">Motion on</button><a class="nav-source" href="https://github.com/alexander-hanel/mender" target="_blank" rel="noopener noreferrer">GitHub ↗</a></div>
+</nav></header>
+<noscript><div class="wrap no-script">The article and diagrams are readable without JavaScript. The event selector, buffer model and source tabs require JavaScript.</div></noscript>
+<main id="main">
+<div class="wrap" id="top"><div class="folio-line"><span>RESEARCH SOFTWARE / MENDER 0.2</span><span>CASE STUDY · WINDOWS WORKSTATION SERVICE</span></div>
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="hero-copy">
+      <div class="hero-label eyebrow">Technical case study <span>23 December 2026</span></div>
+      <h1 id="hero-title">Native runtime repair on Windows</h1>
+      <p class="abstract"><strong>Abstract.</strong> Mender combines crash analysis with native function interception. This case study examines a Workstation Service experiment in which an agent used decompiler output to construct a C wrapper, compiled it into a DLL, and installed it in a restarted service process. Six requests were checked after installation. The following sections describe the procedure, code and observations, including the limits of those results.</p>
+      <div class="actions"><a class="button" href="#trace">Recorded procedure <span aria-hidden="true">↗</span></a><a class="text-link" href="#hook">Installation details <span aria-hidden="true">↘</span></a></div>
+      <div class="hero-foot">TARGET: wkssvc.dll 10.0.26100.8521 · ARCHITECTURE: x64<br>The original crashed process exited. Recovery of that process was not tested.</div>
+    </div>
+    <div class="hero-visual">
+      <div class="visual-head"><span>FIGURE 1</span><span>Function-entry redirection</span></div>
+      <svg viewBox="0 0 560 422" role="img" aria-labelledby="hero-svg-title hero-svg-desc">
+        <title id="hero-svg-title">Function-entry redirection through a repair DLL</title><desc id="hero-svg-desc">An illustrative execution path diverts from a target function into a repair DLL. The repair can call the original through a trampoline and return a checked result. A separate red branch marks the original fault.</desc>
+        <defs><marker id="hero-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 7 3.5 0 7" fill="none" stroke="#23655c"/></marker></defs>
+        <path d="M35 103H116M280 103H330V304H380M198 139V204H87V300H183M280 103H441" fill="none" stroke="#b9b0a1" stroke-width="1.5"/>
+        <path d="M35 103H116M198 139V204H87V300H183M360 300H452V240" fill="none" stroke="#b3442a" stroke-width="1.5"/>
+        <path class="flow-pulse" d="M35 103H198V204H87V300H360H452V240" fill="none" stroke="#b3442a" stroke-width="3"/>
+        <path d="M280 103H441" fill="none" stroke="#a72e2a" stroke-width="1.4" stroke-dasharray="3 6"/>
+        <circle cx="35" cy="103" r="4" fill="#b3442a"/>
+        <g class="svg-mono" font-size="10" fill="#656457"><text x="32" y="76">CALL</text><text x="115" y="43">wkssvc.dll + 0x302a4</text><text x="309" y="91" fill="#a72e2a">UNCHECKED</text><text x="105" y="190" fill="#b3442a">REDIRECT</text><text x="110" y="325">REPAIR DLL</text><text x="381" y="333">TRAMPOLINE</text></g>
+        <rect x="116" y="67" width="164" height="72" fill="#f8f3e8" stroke="#838476"/><text x="133" y="92" class="svg-mono" font-size="10" fill="#656457">FUNCTION ENTRY</text><text x="133" y="117" class="svg-mono" font-size="16" fill="#202a2c">jmp repair</text>
+        <g transform="translate(441 87)"><rect width="32" height="32" fill="#f9e9de" stroke="#b3442a"/><path d="m10 10 12 12m0-12L10 22" stroke="#a72e2a" stroke-width="2"/><text x="-10" y="55" class="svg-mono" font-size="10" fill="#a72e2a">0xc0000005</text></g>
+        <rect x="183" y="264" width="177" height="72" fill="#fff7eb" stroke="#b3442a"/><path d="M183 264v72" stroke="#b3442a" stroke-width="3"/><text x="202" y="288" class="svg-mono" font-size="10" fill="#b3442a">MenderRepair</text><text x="202" y="314" class="svg-mono" font-size="15" fill="#202a2c">check → return</text>
+        <rect x="381" y="178" width="142" height="62" fill="#fffcf6" stroke="#78796d"/><text x="395" y="202" class="svg-mono" font-size="10" fill="#656457">MenderOriginal</text><text x="395" y="223" class="svg-mono" font-size="11" fill="#202a2c">original body</text>
+        <path d="M381 209H301V248" fill="none" stroke="#23655c" marker-end="url(#hero-arrow)"/><text x="315" y="197" class="svg-mono" font-size="9" fill="#23655c">RESULT</text>
+        <circle class="scan-dot" cx="183" cy="300" r="4" fill="#b3442a"/><circle class="scan-dot" cx="301" cy="209" r="3" fill="#23655c"/>
+        <g class="svg-mono" font-size="10" fill="#656457"><text x="32" y="383">ENTRY BYTES</text><text x="150" y="383" fill="#202a2c">48 89 5C 24 20</text><text x="299" y="383" fill="#b3442a">→ E9 · · · ·</text></g>
+      </svg>
+      <div class="visual-foot"><span>Schematic; addresses and distances are not to scale.</span></div>
+    </div>
+  </section>
+  <div class="table-scroll measurement-table" role="region" aria-label="Service-run observations" tabindex="0">
+    <table>
+      <caption><span>Table 1.</span> Selected observations from the service experiment</caption>
+      <thead><tr><th scope="col">Observation</th><th scope="col">Recorded value</th><th scope="col">Measurement scope</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Post-installation requests</th><td>6 / 6</td><td>Three valid and three malformed requests passed their respective checks.</td></tr>
+        <tr><th scope="row">Build command wall time</th><td>6.68 s</td><td>Windows compilation command; excludes investigation and source generation.</td></tr>
+        <tr><th scope="row">Patched service PID</th><td>1248</td><td>PID and process start time remained unchanged during the six checks.</td></tr>
+        <tr><th scope="row">Additional crash dumps</th><td>0</td><td>No additional dump was observed during those checks.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <section class="section" data-section="01" id="trace" aria-labelledby="trace-heading">
+    <div class="section-head"><div><div class="eyebrow">Methods</div><h2 id="trace-heading">Experimental procedure</h2></div><p>The procedure used full page heap, saved crash evidence, Zword decompilation and a native Windows compiler. The selector below presents six stages from the recorded run.</p></div>
+    <div class="case-meta"><span>CASE <b>CVE-2026-139913</b></span><span>MODULE <b>wkssvc.dll</b></span><span>BUILD <b>10.0.26100.8521</b></span><span class="case-state">RECORDED · 2026-12-23</span></div>
+    <div class="trace-layout">
+      <div><div class="trace-steps" role="tablist" aria-label="Recorded investigation stages" aria-orientation="vertical" id="stage-tabs">
+        <button class="trace-step" type="button" role="tab" id="stage-tab-0" aria-selected="true" aria-controls="stage-panel" data-stage="0"><span class="step-no">01</span><span><span class="step-title">Crash</span><span class="step-sub">Exception record</span></span></button>
+        <button class="trace-step" type="button" role="tab" id="stage-tab-1" aria-selected="false" aria-controls="stage-panel" data-stage="1" tabindex="-1"><span class="step-no">02</span><span><span class="step-title">Analysis</span><span class="step-sub">Interface and error path</span></span></button>
+        <button class="trace-step" type="button" role="tab" id="stage-tab-2" aria-selected="false" aria-controls="stage-panel" data-stage="2" tabindex="-1"><span class="step-no">03</span><span><span class="step-title">Source</span><span class="step-sub">C wrapper</span></span></button>
+        <button class="trace-step" type="button" role="tab" id="stage-tab-3" aria-selected="false" aria-controls="stage-panel" data-stage="3" tabindex="-1"><span class="step-no">04</span><span><span class="step-title">Build</span><span class="step-sub">MSVC output</span></span></button>
+        <button class="trace-step" type="button" role="tab" id="stage-tab-4" aria-selected="false" aria-controls="stage-panel" data-stage="4" tabindex="-1"><span class="step-no">05</span><span><span class="step-title">Installation</span><span class="step-sub">Hook and detach</span></span></button>
+        <button class="trace-step" type="button" role="tab" id="stage-tab-5" aria-selected="false" aria-controls="stage-panel" data-stage="5" tabindex="-1"><span class="step-no">06</span><span><span class="step-title">Results</span><span class="step-sub">Counters and process state</span></span></button>
+      </div><p class="trace-side-note">The panel displays saved observations. Selecting a stage changes the displayed record; it does not execute the procedure.</p><button type="button" class="export" id="export-trace">↓ Export selected event records</button></div>
+      <div class="trace-panel" id="stage-panel" role="tabpanel" aria-labelledby="stage-tab-0" tabindex="0">
+        <div class="window-bar"><span>RECORD EXTRACT / SELECTED FIELDS</span><span id="stage-time">04:11:29 UTC</span></div>
+        <div class="trace-main"><div class="trace-title-line"><h3 id="stage-title">Out-of-bounds read in memcpy</h3><span class="badge" id="stage-badge">READ ACCESS VIOLATION</span></div><p class="trace-description" id="stage-description">The dump recorded a read access violation in memcpy. Its caller supplied a length of 512 bytes for a buffer containing a four-byte header and 12 bytes of payload. Full page heap was enabled for this reproduction.</p>
+          <div class="terminal"><div class="terminal-label"><span id="stage-file">crash-summary · selected fields</span><span id="stage-kind">RECORDED EVIDENCE</span></div><pre id="stage-code" tabindex="0">ExceptionCode     0xc0000005
+Fault             ucrtbase!memcpy+0x17d
+Access            read
+R8                0x200  (512 bytes)
+Buffer            16 bytes total
+Payload           12 bytes after the header</pre></div>
+          <div class="trace-fact" id="stage-fact">The invalid read was attributed to the caller's missing capacity check, based on the dump and caller analysis.</div>
+        </div>
+        <div class="trace-controls"><button type="button" class="play-button" id="trace-play" aria-pressed="false">▶ Replay</button><label class="sr-only" for="trace-position">Investigation step</label><input id="trace-position" type="range" min="0" max="5" value="0" step="1" aria-valuetext="1 of 6: Crash"><span class="trace-count" id="trace-count">01 / 06</span><button type="button" class="control-button" id="trace-reset" aria-label="Reset investigation replay">↺</button></div>
+      </div>
+    </div>
+    <p class="trace-note"><strong>Experimental setup.</strong> The failed process exited. A separate lab attachment adapter installed the repair in a restarted service process. Mender's normal deployment path installs a repair during a subsequent application launch. Replay pacing is compressed; displayed timestamps are from the records.</p>
+  </section>
+
+  <section class="section" data-section="02" id="bounds" aria-labelledby="bounds-heading">
+    <div class="lab-grid"><div class="lab-story"><div class="eyebrow">Repair condition</div><h2 id="bounds-heading">Buffer-length validation</h2><p>The original caller checked whether the declared length was even. It did not establish that the length was within the returned allocation. The wrapper checks the allocation size before the caller reaches <code>memcpy</code>.</p><div class="equation"><div class="red">512<small>bytes requested</small></div><div class="mint">12<small>bytes available</small></div></div><p>The wrapper calls the original decoder, then validates the returned buffer for the selected call site. A negative result directs the caller to its existing cleanup branch.</p></div>
+      <div class="memory-lab"><div class="lab-top"><div class="eyebrow">Interactive check model</div><div class="segmented" role="group" aria-label="Bounds model mode"><button type="button" id="mode-original" aria-pressed="false">Original checks</button><button type="button" class="guard" id="mode-guard" aria-pressed="true">Wrapper checks</button></div></div>
+        <div class="lab-inputs"><label for="declared">DECLARED LENGTH<span class="number-wrap"><input id="declared" type="number" min="0" max="65536" step="1" value="512"><span>bytes</span></span></label><label for="available">RETURNED BUFFER SIZE<span class="number-wrap"><input id="available" type="number" min="0" max="65536" step="1" value="16"><span>bytes</span></span></label></div>
+        <div class="presets" aria-label="Example inputs"><button type="button" data-preset="512,16">512 / 16: recorded case</button><button type="button" data-preset="2,16">2 / 16: control</button><button type="button" data-preset="13,16">13 / 16: odd length</button><button type="button" data-preset="2,3">2 / 3: short header</button></div>
+        <div class="memory-label"><span>RETURNED ALLOCATION</span><span id="capacity-label">16 BYTES</span></div>
+        <div class="memory-strip" id="memory-strip" aria-hidden="true"><div class="memory-header" id="memory-header">HEADER</div><div class="memory-payload"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="memory-beyond">OUT OF BOUNDS</div></div>
+        <div class="memory-legend"><span>4-byte length</span><span id="payload-label">12-byte payload</span><span>Not to scale</span></div>
+        <div class="lab-result" id="lab-result" data-state="safe" aria-live="polite"><div class="result-label" id="result-label">STATUS_INVALID_PARAMETER · 0xc000000d</div><h3 id="result-title">Rejected: payload exceeds buffer</h3><p id="result-description">512 exceeds the 12 bytes remaining after the header. The caller takes its existing error path.</p></div>
+        <p class="lab-disclaimer">Interactive model of the selected caller's bounds checks. Assumes a non-null buffer, a successful original call and the verified return address. No native code runs here.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" data-section="03" id="hook" aria-labelledby="hook-heading">
+    <div class="section-head"><div><div class="eyebrow">Runtime mechanism</div><h2 id="hook-heading">Inline hook installation</h2></div><p>MinHook redirects the selected function entry to the compiled wrapper. The wrapper can call the original function through a trampoline containing relocated entry instructions. Each diagram component has an associated implementation note.</p></div>
+    <div class="hook-board"><div class="window-bar"><span>FIGURE 2 / WINDOWS x64 CONTROL FLOW</span><span class="accent">SELECT A NODE TO INSPECT</span></div>
+      <div class="hook-scroll" tabindex="0" role="region" aria-label="Interactive hook diagram; scroll horizontally on small screens"><svg class="hook-svg" viewBox="0 0 960 380" role="group" aria-labelledby="hook-svg-title">
+        <title id="hook-svg-title">Entry to relay to repair; original function reached through a trampoline</title>
+        <defs>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1 7 4 1 7" fill="none" stroke="#b3442a" stroke-width="1.2"/></marker>
+          <marker id="arrow-muted" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1 7 4 1 7" fill="none" stroke="#657678" stroke-width="1.2"/></marker>
+          <marker id="arrow-result" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M1 1 7 4 1 7" fill="none" stroke="#23655c" stroke-width="1.2"/></marker>
+        </defs>
+        <g fill="none" stroke-width="1.5">
+          <path d="M199 120H266" stroke="#b3442a" marker-end="url(#arrow-accent)"/>
+          <path d="M437 120H504" stroke="#b3442a" marker-end="url(#arrow-accent)"/>
+          <path d="M675 120H742" stroke="#b3442a" marker-end="url(#arrow-accent)"/>
+          <path d="M589 158V250" stroke="#657678" marker-end="url(#arrow-muted)"/>
+          <path d="M675 288H742" stroke="#657678" marker-end="url(#arrow-muted)"/>
+          <path d="M827 250V205H646V158" stroke="#23655c" marker-end="url(#arrow-result)"/>
+          <path class="flow-pulse" d="M199 120H504" stroke="#b3442a"/>
+        </g>
+        <g class="svg-mono" font-size="10" fill="#656457"><text x="210" y="105">rel32</text><text x="448" y="105">abs64</text><text x="687" y="105">return</text><text x="603" y="188">call original</text><text x="709" y="226" fill="#23655c">original result</text><text x="690" y="276">jump back</text><text x="29" y="53">LOADED APPLICATION</text><text x="504" y="53" fill="#b3442a">REPAIR DLL</text><text x="29" y="301">File on disk stays unchanged.</text><text x="29" y="323">The DLL remains in this process.</text></g>
+        <g class="hook-node" data-node="entry" role="button" tabindex="0" aria-pressed="true" aria-label="Inspect patched function entry"><rect x="28" y="82" width="171" height="76"/><text x="44" y="107" class="svg-mono" font-size="10" fill="#656457">01 / FUNCTION ENTRY</text><text x="44" y="133" class="svg-mono" font-size="15" fill="#202a2c">E9 · · · ·</text></g>
+        <g class="hook-node" data-node="relay" role="button" tabindex="0" aria-pressed="false" aria-label="Inspect nearby x64 relay"><rect x="266" y="82" width="171" height="76"/><text x="282" y="107" class="svg-mono" font-size="10" fill="#656457">02 / NEARBY RELAY</text><text x="282" y="133" class="svg-mono" font-size="15" fill="#202a2c">jmp [target]</text></g>
+        <g class="hook-node" data-node="repair" role="button" tabindex="0" aria-pressed="false" aria-label="Inspect repair function"><rect x="504" y="82" width="171" height="76"/><text x="520" y="107" class="svg-mono" font-size="10" fill="#b3442a">03 / NATIVE GUARD</text><text x="520" y="133" class="svg-mono" font-size="15" fill="#202a2c">MenderRepair</text></g>
+        <g class="hook-node" data-node="return" role="button" tabindex="0" aria-pressed="false" aria-label="Inspect return to caller"><rect x="742" y="82" width="190" height="76"/><text x="758" y="107" class="svg-mono" font-size="10" fill="#656457">06 / CHECKED RESULT</text><text x="758" y="133" class="svg-mono" font-size="15" fill="#202a2c">back to caller</text></g>
+        <g class="hook-node" data-node="trampoline" role="button" tabindex="0" aria-pressed="false" aria-label="Inspect original trampoline"><rect x="504" y="250" width="171" height="76"/><text x="520" y="275" class="svg-mono" font-size="10" fill="#656457">04 / TRAMPOLINE</text><text x="520" y="301" class="svg-mono" font-size="15" fill="#202a2c">MenderOriginal</text></g>
+        <g class="hook-node" data-node="body" role="button" tabindex="0" aria-pressed="false" aria-label="Inspect original function body"><rect x="742" y="250" width="190" height="76"/><text x="758" y="275" class="svg-mono" font-size="10" fill="#656457">05 / ORIGINAL CODE</text><text x="758" y="301" class="svg-mono" font-size="15" fill="#202a2c">entry + displaced</text></g>
+      </svg></div>
+      <div class="hook-explanation" aria-live="polite"><h3 id="hook-detail-title">01 / Function entry</h3><p id="hook-detail-body">MinHook replaces the selected entry with a branch. The service example displaced the five-byte instruction 48 89 5C 24 20. Its original entry prefix and module identity are checked before installation; the drawing is not an exact address map.</p></div>
+      <div class="diagram-note"><span>MinHook 1.3.4 · x64 relay illustrated · not to scale</span><span>Trampoline unwind behavior requires separate validation.</span><span class="diagram-hint">Additional components to the right →</span></div>
+    </div>
+    <div class="abi"><div class="abi-heading"><h3>Calling convention and argument layout</h3><p>The application binary interface (ABI) specifies argument locations, widths and return conventions. The service wrapper used the Windows x64 convention. The x86 view illustrates the equivalent cdecl layout.</p></div><div class="abi-body"><div class="abi-switch"><div class="eyebrow">Argument locations at entry</div><div class="segmented" role="group" aria-label="Calling convention illustration"><button type="button" id="abi-x64" aria-pressed="true">Windows x64</button><button type="button" id="abi-x86" aria-pressed="false">x86 cdecl</button></div></div><div class="abi-registers" id="abi-registers"><div class="register"><b>RCX</b><span>01 · void *</span></div><div class="register"><b>EDX</b><span>02 · uint32_t</span></div><div class="register"><b>R8</b><span>03 · void *</span></div><div class="register"><b>R9</b><span>04 · uint64_t</span></div></div><p class="abi-foot" id="abi-foot">Arguments 5–8 use stack slots at RSP+0x28, +0x30, +0x38 and +0x40. The 32-bit status returns in EAX. R9 must retain all 64 bits of argument 4.</p></div></div>
+  </section>
+
+  <section class="section" data-section="04" id="source" aria-labelledby="source-heading">
+    <div class="section-head"><div><div class="eyebrow">Implementation</div><h2 id="source-heading">Source excerpts</h2></div><p>These excerpts show the recorded C wrapper and the installation and startup routines in Mender. Supporting declarations are omitted. The worker compiled the wrapper with the generated ABI header, native installer and MinHook.</p></div>
+    <div class="source-panel"><div class="source-toolbar"><div class="source-tabs" role="tablist" aria-label="Implementation excerpts"><button class="source-tab" type="button" role="tab" id="source-tab-guard" data-source="guard" aria-selected="true" aria-controls="source-view">repair.c</button><button class="source-tab" type="button" role="tab" id="source-tab-installer" data-source="installer" aria-selected="false" aria-controls="source-view" tabindex="-1">inline_runtime.c</button><button class="source-tab" type="button" role="tab" id="source-tab-debugger" data-source="debugger" aria-selected="false" aria-controls="source-view" tabindex="-1">startup.cpp</button></div><button class="copy" id="copy-source" type="button">Copy code</button></div><div class="source-caption"><span id="source-caption">Recorded service repair · function excerpt</span><span id="source-language">C / WINDOWS x64</span></div><pre class="code-view" id="source-view" role="tabpanel" aria-labelledby="source-tab-guard" tabindex="0"><code id="source-code">if (buffer == NULL || available &lt; sizeof(uint32_t))
+    goto reject;
+memcpy(&amp;declared, buffer, sizeof(declared));
+if ((declared &amp; 1U) != 0 || declared &gt; available - sizeof(uint32_t))
+    goto reject;</code></pre><div class="source-context"><div><b>Caller and status checks</b><p>The wrapper forwards all eight arguments. Other callers and original errors keep their original result.</p></div><div><b>Allocation ownership</b><p>The caller still owns the allocation. A negative status reaches its existing cleanup branch before the copy.</p></div><div><b>Acceptance criteria</b><p>Three valid calls were accepted and three malformed calls were rejected. Counters corroborated the result.</p></div></div></div>
+  </section>
+
+  <section class="section" data-section="05" id="evidence" aria-labelledby="evidence-heading">
+    <div class="section-head"><div><div class="eyebrow">Evaluation</div><h2 id="evidence-heading">Results and limitations</h2></div><p>The service experiment and the two evaluations below used different inputs and acceptance criteria. Their results are reported separately; they do not establish an aggregate repair success rate.</p></div>
+    <div class="table-scroll evaluation-table" role="region" aria-label="Separate repair evaluations" tabindex="0">
+      <table>
+        <caption><span>Table 2.</span> Results from separate evaluations</caption>
+        <thead><tr><th scope="col">Evaluation</th><th scope="col">Outcome</th><th scope="col">Conditions and interpretation</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Controlled crash corpus</th><td>28 / 28</td><td>Final passing results for fourteen crash classes on x64 and x86. Interfaces and behavior contracts were known; fixture source was available to the agent. Failed builds and retries preceded this final pass.</td></tr>
+          <tr><th scope="row">Unfamiliar binaries</th><td>1 / 3</td><td>One of three cases validated in an experiment that withheld source and acceptance expectations. The result covers those three cases and does not estimate performance on arbitrary binaries.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="provenance">
+      <details><summary>Service-test outcomes and interpretation</summary><div class="detail-body"><p>The original process crashed with a read access violation under full page heap. A restarted service was patched with a freshly compiled guard. Six requests passed their respective checks: three valid inputs were accepted and three malformed inputs were rejected. The patched process remained at PID 1248 with the same start time and no additional dump during those checks.</p><p>The RPC wrapper still discarded the decoder error. A success response from the RPC client alone was therefore insufficient evidence; repair counters and process lifetime were checked too. This is an experimental guard for the exercised path, not a Microsoft update.</p></div></details>
+      <details><summary>Data provenance and timing</summary><div class="detail-body"><p>The chronology contains selected records from the December 23, 2026 lab run. Event names and UTC timestamps are retained; private file locations and unrelated fields are omitted. Exported JSON includes only those selected records. Diagrams and the memory model are explanatory illustrations, not live telemetry or new test results.</p><p>The event records identify fresh Zword decompilation. An external model request was cancelled without receiving source. The active Codex agent then wrote the new correction from that evidence. About 738 seconds elapsed in the source-generation workflow, including the incomplete provider wait. The 6.68-second figure is the Windows build command's wall time, not the total repair time.</p><div class="hash-record"><b>RECORDED REPAIR SOURCE / SHA-256</b><code>39badf5e0c5dd55f11556e8bd667f50890c61ad08368f77db8e9f529c5ea8580</code></div><div class="hash-record"><b>COMPILED AND INSTALLED DLL / SHA-256</b><code>76f5f0763f693fc94af6e0d77e4ce74af9d57b596f86a552714333940550cd2d</code></div></div></details>
+      <details><summary>Limitations and release conditions</summary><div class="detail-body"><p>A plausible correction can still violate the application's intended behavior. Independent acceptance criteria, ABI reconstruction, allocation ownership, concurrency, process mitigations and exception unwinding need application-specific review. Trampoline unwind behavior remains an explicit review item.</p><p>Without a valid independent contract, the discovery path can investigate and compile an experimental candidate, but stops before automatic execution and publication. TLS callbacks or DLL initialization may fail before a startup hook is installed. JIT-generated and unpacked code are outside scope. Crash capture does not reconstruct a corrupted process state.</p></div></details>
+    </div>
+  </section>
+  <section class="references" aria-labelledby="references-title">
+    <div class="eyebrow">References</div><h2 id="references-title">Implementation and experiment records</h2>
+    <ol>
+      <li><a href="https://github.com/alexander-hanel/mender/blob/main/docs/runtime-repair-technical-report.md" target="_blank" rel="noopener noreferrer">Mender: technical implementation notes</a><span>Architecture, reconstruction, inline patching and complete historical repair listings.</span></li>
+      <li><a href="https://github.com/alexander-hanel/mender/blob/main/docs/demo.md" target="_blank" rel="noopener noreferrer">Recorded Workstation Service experiment</a><span>Procedure, artifact identities, measured timings and scope of the December 23 run.</span></li>
+      <li><a href="https://github.com/alexander-hanel/mender/blob/main/docs/repair-evaluation.md" target="_blank" rel="noopener noreferrer">Controlled crash corpus evaluation</a><span>Test conditions and results for fourteen crash classes on x64 and x86.</span></li>
+      <li><a href="https://github.com/alexander-hanel/mender/blob/main/docs/unknown-binary-investigation.md" target="_blank" rel="noopener noreferrer">Unfamiliar-binary investigation</a><span>Discovery procedure, acceptance conditions and limitations.</span></li>
+      <li><a href="https://github.com/alexander-hanel/mender" target="_blank" rel="noopener noreferrer">Mender source repository</a><span>Native tools, controller, installation scripts and test fixtures.</span></li>
+    </ol>
+  </section>
+  <footer class="footer"><span>MENDER / TECHNICAL CASE STUDY<br>Standalone document · Evidence collected 23 December 2026</span><span>Windows x64 / x86 · C / C++ / Python<br><a href="#top">Back to top ↑</a></span></footer>
+</div>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+"use strict";
+// All visual behavior and selected evidence are local to this file.
+// No model, debugger, target process or external service is invoked.
+const $ = (id) => document.getElementById(id);
+const stageData = [
+  {name:"Crash",time:"04:11:29 UTC",title:"Out-of-bounds read in memcpy",badge:"READ ACCESS VIOLATION",file:"crash-summary · selected fields",kind:"RECORDED EVIDENCE",description:"The dump recorded a read access violation in memcpy. Its caller supplied a length of 512 bytes for a buffer containing a four-byte header and 12 bytes of payload. Full page heap was enabled for this reproduction.",code:"ExceptionCode     0xc0000005\nFault             ucrtbase!memcpy+0x17d\nAccess            read\nR8                0x200  (512 bytes)\nBuffer            16 bytes total\nPayload           12 bytes after the header",fact:"The invalid read was attributed to the caller's missing capacity check, based on the dump and caller analysis."},
+  {name:"Analysis",time:"04:12:20–04:12:21 UTC",title:"Helper and caller decompilation",badge:"FRESH ZWORD MCP",file:"analysis/events.jsonl · selected fields",kind:"RECORDED EVENTS",description:"Zword decompiled the recorded module. The agent examined the caller's error path and checked the inferred argument widths against instruction bytes. The resulting wrapper used an eight-argument Windows x64 interface.",code:"04:12:20.900  decompiler.call.started\n              address: 0x1800302a4\n04:12:21.003  decompiler.call.completed\n              target_decompiled: true\n04:12:21.004  decompiler.call.started\n              address: 0x180030520\n04:12:21.027  decompiler.call.completed",fact:"Repair target: RVA 0x302a4. Verified caller return: RVA 0x3077b."},
+  {name:"Source",time:"04:26:12.861 UTC",title:"Wrapper construction and provenance",badge:"NEW C SOURCE",file:"repair.c · bounds-check excerpt",kind:"RECORDED SOURCE",description:"The active Codex agent wrote the wrapper from the recorded evidence. An earlier external model request was cancelled without returning source. The wrapper retains the original status for other callers and for failures reported by the original function.",code:"if (buffer == NULL || available < sizeof(uint32_t))\n    goto reject;\nmemcpy(&declared, buffer, sizeof(declared));\nif ((declared & 1U) != 0 ||\n    declared > available - sizeof(uint32_t))\n    goto reject;",fact:"The caller keeps ownership of the buffer and frees it through its existing error path."},
+  {name:"Build",time:"04:27:39–04:27:44 UTC",title:"Native DLL compilation",badge:"NATIVE WINDOWS BUILD",file:"build/events.jsonl · selected fields",kind:"RECORDED EVENTS",description:"MSVC compiled the new C with the generated ABI header, Mender installer and MinHook. The complete Windows build command took 6.68 seconds; the worker's event timestamps cover a narrower interval.",code:"04:27:39.003  patch.compile.started\n04:27:44.454  patch.compile.completed\n\nsource_sha256  39badf5e0c5dd55f…\npatch_id       76f5f0763f693fc9…\n\nResult         native x64 repair DLL",fact:"Source and DLL hashes tie the proposal, build receipt and installed candidate together."},
+  {name:"Installation",time:"04:27:55 UTC",title:"Hook installation and detachment",badge:"LAB ATTACHMENT ADAPTER",file:"install.json.events.jsonl · selected fields",kind:"RECORDED EVENTS",description:"The lab adapter attached to the restarted service, loaded the repair DLL and called its bootstrap outside DllMain. Target debug strings described the trampoline and hook; a separate verified event confirmed installation.",code:"04:27:55.130  debugger.attached\n04:27:55.209  shim.loaded\n04:27:55.213  patch.trampoline.created [debug string]\n04:27:55.232  patch.hook.enabled       [debug string]\n04:27:55.289  patch.installed          [verified]\n04:27:55.289  debugger.detached",fact:"Target debug strings are observations, not proof that bootstrap succeeded."},
+  {name:"Results",time:"POST-INSTALL CHECKS",title:"Post-installation observations",badge:"6 / 6 CHECKS PASSED",file:"counters-3-malformed.json · selected fields",kind:"RECORDED OBSERVATION",description:"The test alternated three valid and three malformed requests. Wrapper counters recorded three accepted and three rejected calls. The service retained the same PID and start time, and no additional dump was observed during these checks.",code:'{\n  "pid": 1248,\n  "calls": 6,\n  "accepted": 3,\n  "rejected": 3\n}\n// No additional dump during these checks.',fact:"These observations apply to the six requests and the tested service binary. Longer-term behavior was not measured."}
+];
+const traceRecords = [
+  {timestamp_utc:"2026-12-23T04:12:20.900+00:00",event:"decompiler.call.started",details:{tool:"decompile",address:"0x1800302a4"}},
+  {timestamp_utc:"2026-12-23T04:12:21.003+00:00",event:"decompiler.call.completed",details:{tool:"decompile",address:"0x1800302a4",target_decompiled:true}},
+  {timestamp_utc:"2026-12-23T04:12:21.004+00:00",event:"decompiler.call.started",details:{tool:"decompile",address:"0x180030520"}},
+  {timestamp_utc:"2026-12-23T04:12:21.027+00:00",event:"decompiler.call.completed",details:{tool:"decompile",address:"0x180030520",target_decompiled:true}},
+  {timestamp_utc:"2026-12-23T04:26:12.861+00:00",event:"model.analysis.cancelled",details:{source_received:false}},
+  {timestamp_utc:"2026-12-23T04:26:12.861+00:00",event:"patch.source.generated",details:{source_sha256:"39badf5e0c5dd55f11556e8bd667f50890c61ad08368f77db8e9f529c5ea8580",provenance:"Codex generated source during the recorded run from fresh Zword evidence"}},
+  {timestamp_utc:"2026-12-23T04:27:39.003+00:00",event:"patch.compile.started",details:{request_sha256:"248116ac51f33baa0df7924f8e75acfd7a44c759e94cdf8b9d452608e10939e9"}},
+  {timestamp_utc:"2026-12-23T04:27:44.454+00:00",event:"patch.compile.completed",details:{patch_id:"76f5f0763f693fc94af6e0d77e4ce74af9d57b596f86a552714333940550cd2d",source_sha256:"39badf5e0c5dd55f11556e8bd667f50890c61ad08368f77db8e9f529c5ea8580"}},
+  {timestamp_utc:"2026-12-23T04:27:55.130Z",event:"debugger.attached",details:{}},
+  {timestamp_utc:"2026-12-23T04:27:55.209Z",event:"shim.loaded",details:{module_base:"0x7ffff8220000"}},
+  {timestamp_utc:"2026-12-23T04:27:55.213Z",event:"debug.output",details:{source_tid:1960,encoding:"ansi-bytes",text:'Mender {"component":"shim","event":"patch.trampoline.created","timestamp_utc":"2026-12-23T04:27:55.213Z","pid":1248,"tid":1960,"install_stage":15,"hook_status":0,"target":"00007FFFFD2802A4","trampoline":"00007FFFFD240FC0"}\n'}},
+  {timestamp_utc:"2026-12-23T04:27:55.232Z",event:"debug.output",details:{source_tid:1960,encoding:"ansi-bytes",text:'Mender {"component":"shim","event":"patch.hook.enabled","timestamp_utc":"2026-12-23T04:27:55.232Z","pid":1248,"tid":1960,"install_stage":16,"hook_status":0,"target":"00007FFFFD2802A4","trampoline":"00007FFFFD240FC0"}\n'}},
+  {timestamp_utc:"2026-12-23T04:27:55.289Z",event:"patch.installed",details:{patch_id:"76f5f0763f693fc94af6e0d77e4ce74af9d57b596f86a552714333940550cd2d"}},
+  {timestamp_utc:"2026-12-23T04:27:55.289Z",event:"debugger.detached",details:{}}
+];
+const hookDetails = {
+  entry:["01 / Function entry","MinHook replaces the selected entry with a branch. The service example displaced the five-byte instruction 48 89 5C 24 20. Its original entry prefix and module identity are checked before installation; the drawing is not an exact address map."],
+  relay:["02 / Nearby relay","An x64 relative branch has limited reach. MinHook can place a relay near the original function, then use an absolute indirect branch to reach the repair DLL. The instruction displacements depend on the actual loaded addresses."],
+  repair:["03 / Native guard","MenderRepair has the target's calling convention, argument widths and return type. This wrapper calls MenderOriginal first, then validates the returned buffer for one verified caller. A full replacement need not call the original."],
+  trampoline:["04 / Original trampoline","MinHook decodes complete instructions, copies and relocates the displaced prefix, and adds a route back into the untouched function body. MenderOriginal points here. Relative operands and branches must remain valid at the trampoline address."],
+  body:["05 / Original function body","Execution rejoins after the displaced entry instructions. The service's existing decoder executes before the wrapper checks its result. Its result returns through the wrapper before the original caller can use the buffer."],
+  return:["06 / Checked result","Valid input keeps the original status. A malformed returned buffer produces STATUS_INVALID_PARAMETER. The verified caller reaches its existing cleanup branch before reading or copying the declared payload."]
+};
+// These are excerpts, not standalone compilation units. All text is escaped
+// before syntax highlighting, so code is never interpreted as page markup.
+const sourceData = {
+guard:{caption:"Recorded service repair · function excerpt; includes and setup omitted",language:"C / WINDOWS x64",highlight:["buffer == NULL","declared & 1U","goto reject;","0xc000000dU"],code:`__declspec(noinline)
+int32_t MENDER_TARGET_CALL MenderRepair(
+    void *input, uint32_t input_size, void *iv, uint64_t fourth_argument,
+    void *key, uint32_t key_size, void *output_pointer, void *output_size)
+{
+    void *caller_return = _ReturnAddress();
+    int32_t status = MenderOriginal(input, input_size, iv, fourth_argument,
+                                    key, key_size, output_pointer, output_size);
+    uint8_t *buffer;
+    uint32_t available;
+    uint32_t declared;
+
+    /* Preserve other callers and original failures exactly as returned. */
+    if (caller_return != password_caller_return || status < 0)
+        return status;
+
+    InterlockedIncrement(&MenderRepairCounters[0]);
+    buffer = *(uint8_t **)output_pointer;
+    available = *(uint32_t *)output_size;
+
+    if (buffer == NULL || available < sizeof(uint32_t))
+        goto reject;
+    memcpy(&declared, buffer, sizeof(declared));
+    if ((declared & 1U) != 0 || declared > available - sizeof(uint32_t))
+        goto reject;
+
+    InterlockedIncrement(&MenderRepairCounters[1]);
+    return status;
+
+reject:
+    /* The caller branches to LocalFree before reading or copying on failure.
+       Keep its output allocation and size intact; it owns their cleanup. */
+    InterlockedIncrement(&MenderRepairCounters[2]);
+    return (int32_t)0xc000000dU; /* STATUS_INVALID_PARAMETER */
+}`},
+installer:{caption:"controller/inline_runtime.c · excerpt after target and entry verification",language:"C / NATIVE INSTALLER",highlight:["MH_CreateHook","MH_EnableHook","patch.trampoline.created","patch.hook.enabled"],code:`install_status = 13;
+if (!MenderPatchPrepare()) goto failed;
+install_status = 14;
+install_detail = (DWORD)MH_Initialize();
+if (install_detail != MH_OK) goto failed;
+install_status = 15;
+install_detail = (DWORD)MH_CreateHook(target, (void *)MENDER_HOOK_ENTRY,
+                                    (void **)&MenderOriginal);
+if (install_detail != MH_OK) {
+    MH_Uninitialize();
+    goto failed;
+}
+install_trace("patch.trampoline.created", target, (void *)MenderOriginal);
+install_status = 16;
+install_detail = (DWORD)MH_EnableHook(target);
+if (install_detail != MH_OK) {
+    MH_RemoveHook(target);
+    MH_Uninitialize();
+    MenderOriginal = 0;
+    goto failed;
+}
+hook_target = target;
+installed = 1;
+install_trace("patch.hook.enabled", target, (void *)MenderOriginal);
+return 1;`},
+debugger:{caption:"host/startup.cpp · normal startup path; separate from the service lab adapter",language:"C++ / STARTUP DEBUGGER",highlight:["bootstrapStatus==1","DebugActiveProcessStop","ResumeThread"],code:`// LoadLibraryW has returned, so installation runs outside DllMain.
+// The export follows the Windows thread-entry calling convention and
+// returns 1 on success. Preserve other values for failure diagnosis.
+stage="install_repair";
+bootstrapStatus=remote_call(pi.hProcess,repair+offset,nullptr);
+require(bootstrapStatus==1);installed=true;
+lifecycle.emit("patch.installed",pi.dwProcessId,
+    "\\\"patch_id\\\":"+mender::json_string(dllHash)+
+    ",\\\"bootstrap_status\\\":1");
+
+// Detach while the primary thread is still explicitly suspended.
+// Resume it only after the debugger has released the process.
+stage="detach";
+require(DebugActiveProcessStop(pi.dwProcessId));detached=true;
+lifecycle.emit("debugger.detached",pi.dwProcessId);
+stage="resume";
+require(ResumeThread(pi.hThread)!=DWORD(-1));
+lifecycle.emit("process.resumed",pi.dwProcessId);`}
+};
+let currentStage=0, replayTimer=null, sourceKey="guard", guardEnabled=true, toastTimer=null;
+const escapeHTML=(text)=>text.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function toast(text){clearTimeout(toastTimer);$("toast").textContent=text;$("toast").classList.add("visible");toastTimer=setTimeout(()=>$("toast").classList.remove("visible"),2600);}
+function stopReplay(){clearInterval(replayTimer);replayTimer=null;$("trace-play").textContent="▶ Replay";$("trace-play").setAttribute("aria-pressed","false");}
+function showStage(index){
+  currentStage=Math.max(0,Math.min(stageData.length-1,Number(index)));const item=stageData[currentStage];
+  ["time","title","badge","description","file","kind","code","fact"].forEach(key=>$("stage-"+key).textContent=item[key]);
+  document.querySelectorAll("[data-stage]").forEach(button=>{const active=Number(button.dataset.stage)===currentStage;button.setAttribute("aria-selected",String(active));button.tabIndex=active?0:-1;});
+  $("stage-panel").setAttribute("aria-labelledby","stage-tab-"+currentStage);
+  $("trace-position").value=String(currentStage);$("trace-position").setAttribute("aria-valuetext",`${currentStage+1} of 6: ${item.name}`);
+  $("trace-count").textContent=String(currentStage+1).padStart(2,"0")+" / 06";
+}
+document.querySelectorAll("[data-stage]").forEach(button=>button.addEventListener("click",()=>{stopReplay();showStage(button.dataset.stage);}));
+$("trace-position").addEventListener("input",event=>{stopReplay();showStage(event.target.value);});
+$("trace-reset").addEventListener("click",()=>{stopReplay();showStage(0);});
+$("trace-play").addEventListener("click",()=>{
+  if(replayTimer){stopReplay();return;}if(currentStage===5)showStage(0);
+  $("trace-play").textContent="Ⅱ Pause";$("trace-play").setAttribute("aria-pressed","true");
+  replayTimer=setInterval(()=>{if(currentStage<5)showStage(currentStage+1);if(currentStage===5)stopReplay();},3200);
+});
+document.addEventListener("visibilitychange",()=>{if(document.hidden)stopReplay();});
+function keyboardTabs(container,selector,select){container.addEventListener("keydown",event=>{const tabs=[...container.querySelectorAll(selector)];const index=tabs.indexOf(document.activeElement);if(index<0)return;let next=index;if(["ArrowRight","ArrowDown"].includes(event.key))next=(index+1)%tabs.length;else if(["ArrowLeft","ArrowUp"].includes(event.key))next=(index+tabs.length-1)%tabs.length;else if(event.key==="Home")next=0;else if(event.key==="End")next=tabs.length-1;else return;event.preventDefault();select(tabs[next]);tabs[next].focus();});}
+keyboardTabs($("stage-tabs"),"[data-stage]",button=>{stopReplay();showStage(button.dataset.stage);});
+function updateStageOrientation(){ $("stage-tabs").setAttribute("aria-orientation",matchMedia("(max-width:800px)").matches?"horizontal":"vertical"); }
+updateStageOrientation();window.addEventListener("resize",updateStageOrientation);
+$("export-trace").addEventListener("click",()=>{
+  const data={project:"Mender",case:"CVE-2026-139913",recording_date:"2026-12-23",description:"Selected historical event fields. Private locations and unrelated fields omitted. Debug output remains target-reported; it is not an installation receipt.",events:traceRecords,final_counter_observation:{pid:1248,calls:6,accepted:3,rejected:3},source_sha256:"39badf5e0c5dd55f11556e8bd667f50890c61ad08368f77db8e9f529c5ea8580",patch_id:"76f5f0763f693fc94af6e0d77e4ce74af9d57b596f86a552714333940550cd2d"};
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)+"\n"],{type:"application/json"}));const link=document.createElement("a");link.href=url;link.download="mender-selected-trace.json";document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);toast("Selected trace exported as JSON");
+});
+function updateBounds(){
+  const declared=$("declared").valueAsNumber, available=$("available").valueAsNumber;
+  const valid=Number.isInteger(declared)&&Number.isInteger(available)&&declared>=0&&declared<=65536&&available>=0&&available<=65536;
+  $("declared").setAttribute("aria-invalid",String(!Number.isInteger(declared)||declared<0||declared>65536));$("available").setAttribute("aria-invalid",String(!Number.isInteger(available)||available<0||available>65536));
+  let label,title,description,state="safe";const payload=valid?Math.max(0,available-4):0;
+  $("capacity-label").textContent=valid?available+" BYTES":"—";$("payload-label").textContent=valid?payload+"-byte payload":"—";
+  if(!valid){state="warning";label="INPUT NEEDED";title="Missing or invalid input";description="This model accepts integer byte counts from 0 to 65,536.";}
+  else if(guardEnabled){
+    if(available<4){label="STATUS_INVALID_PARAMETER · 0xc000000d";title="Rejected: incomplete length header";description=`A ${available}-byte buffer cannot contain the four-byte length field. The subtraction is never evaluated.`;}
+    else if(declared%2){label="STATUS_INVALID_PARAMETER · 0xc000000d";title="Rejected: odd payload length";description="This caller expects an even byte count. The wrapper returns an error before the copy.";}
+    else if(declared>payload){label="STATUS_INVALID_PARAMETER · 0xc000000d";title="Rejected: payload exceeds buffer";description=`${declared.toLocaleString()} exceeds the ${payload.toLocaleString()} bytes remaining after the header. The caller takes its existing error path.`;}
+    else {label="ORIGINAL STATUS PRESERVED";title="Accepted by bounds check";description=`${declared.toLocaleString()} bytes fit within the ${payload.toLocaleString()}-byte payload. This establishes capacity, not complete semantic validity.`;}
+  }else{
+    if(available<4){state="danger";label="HEADER READ OUT OF BOUNDS";title="Out-of-bounds header read";description="The original caller reads a four-byte header before it can check the declared length.";}
+    else if(declared%2){label="ORIGINAL EVEN-LENGTH CHECK";title="Rejected by original length check";description="Odd lengths already take an error path. The demonstrated defect is an even length that exceeds the buffer.";}
+    else if(declared>payload){state="danger";label="OUT-OF-BOUNDS READ";title="Out-of-bounds payload read";description=`The caller can request ${declared.toLocaleString()} bytes from a ${payload.toLocaleString()}-byte payload. The recorded 512 / 16 case crashed under full page heap.`;}
+    else{label="WITHIN THE RETURNED BUFFER";title="Payload fits in buffer";description=`The selected length fits. This valid control does not exercise the missing capacity check.`;}
+  }
+  $("lab-result").dataset.state=state;$("result-label").textContent=label;$("result-title").textContent=title;$("result-description").textContent=description;
+  $("memory-strip").dataset.short=String(valid&&available<4);$("memory-strip").dataset.overread=String(!guardEnabled&&state==="danger");$("memory-header").textContent=valid&&available<4?"SHORT":"HEADER";
+  $("mode-original").setAttribute("aria-pressed",String(!guardEnabled));$("mode-guard").setAttribute("aria-pressed",String(guardEnabled));
+}
+$("declared").addEventListener("input",updateBounds);$("available").addEventListener("input",updateBounds);
+$("mode-original").addEventListener("click",()=>{guardEnabled=false;updateBounds();});$("mode-guard").addEventListener("click",()=>{guardEnabled=true;updateBounds();});
+document.querySelectorAll("[data-preset]").forEach(button=>button.addEventListener("click",()=>{const [declared,available]=button.dataset.preset.split(",");$("declared").value=declared;$("available").value=available;updateBounds();}));
+function showNode(key){const [title,body]=hookDetails[key];$("hook-detail-title").textContent=title;$("hook-detail-body").textContent=body;document.querySelectorAll("[data-node]").forEach(node=>node.setAttribute("aria-pressed",String(node.dataset.node===key)));}
+document.querySelectorAll("[data-node]").forEach(node=>{node.addEventListener("click",()=>showNode(node.dataset.node));node.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();showNode(node.dataset.node);}});});
+function updateABI(x64){
+  $("abi-x64").setAttribute("aria-pressed",String(x64));$("abi-x86").setAttribute("aria-pressed",String(!x64));
+  const registers=x64?[["RCX","01 · void *"],["EDX","02 · uint32_t"],["R8","03 · void *"],["R9","04 · uint64_t"]]:[["ESP + 0x04","01 · void *"],["ESP + 0x08","02 · uint32_t"],["ESP + 0x0C","03 · void *"],["ESP + 0x10","04 · uint64_t (8 B)"]];
+  $("abi-registers").replaceChildren(...registers.map(([location,type])=>{const div=document.createElement("div");div.className="register";const b=document.createElement("b");b.textContent=location;const span=document.createElement("span");span.textContent=type;div.append(b,span);return div;}));
+  $("abi-foot").textContent=x64?"Arguments 5–8 use stack slots at RSP+0x28, +0x30, +0x38 and +0x40. The 32-bit status returns in EAX. R9 must retain all 64 bits of argument 4.":"Arguments 5–8 start at ESP+0x18, +0x1C, +0x20 and +0x24; the caller cleans the stack. EAX returns the status. Equivalent-layout illustration only: this service experiment was x64.";
+}
+$("abi-x64").addEventListener("click",()=>updateABI(true));$("abi-x86").addEventListener("click",()=>updateABI(false));
+function highlight(code){
+  const regex=/(\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\])*"|\b(?:0x[\da-fA-F]+[uUlL]*|\d+)\b|\b(?:if|return|goto|void|int32_t|uint8_t|uint32_t|uint64_t|sizeof|NULL|DWORD|__declspec|noinline)\b|\b[A-Za-z_]\w*(?=\())/g;
+  let result="",last=0;for(const match of code.matchAll(regex)){result+=escapeHTML(code.slice(last,match.index));const value=match[0];const kind=value.startsWith("/")?"comment":value.startsWith('"')?"string":/^\d/.test(value)?"number":/^(if|return|goto|void|int32_t|uint8_t|uint32_t|uint64_t|sizeof|NULL|DWORD|__declspec|noinline)$/.test(value)?"keyword":"function";result+=value.split("\n").map(line=>`<span class="token-${kind}">${escapeHTML(line)}</span>`).join("\n");last=match.index+value.length;}return result+escapeHTML(code.slice(last));
+}
+function showSource(key){sourceKey=key;const item=sourceData[key],raw=item.code.split("\n");$("source-code").innerHTML=highlight(item.code).split("\n").map((line,index)=>`<span class="code-line${item.highlight.some(part=>raw[index].includes(part))?" highlight":""}" data-line="${index+1}">${line||" "}</span>`).join("");$("source-caption").textContent=item.caption;$("source-language").textContent=item.language;$("source-view").scrollTop=0;$("source-view").scrollLeft=0;$("source-view").setAttribute("aria-labelledby","source-tab-"+key);document.querySelectorAll("[data-source]").forEach(button=>{const active=button.dataset.source===key;button.setAttribute("aria-selected",String(active));button.tabIndex=active?0:-1;});}
+document.querySelectorAll("[data-source]").forEach(button=>button.addEventListener("click",()=>showSource(button.dataset.source)));
+keyboardTabs(document.querySelector(".source-tabs"),"[data-source]",button=>showSource(button.dataset.source));
+$("copy-source").addEventListener("click",async()=>{
+  const text=sourceData[sourceKey].code;
+  try{if(!navigator.clipboard)throw new Error("Clipboard unavailable");await navigator.clipboard.writeText(text);toast("Code excerpt copied");}
+  catch{const textarea=document.createElement("textarea");textarea.value=text;textarea.style.cssText="position:fixed;left:-9999px";document.body.append(textarea);textarea.select();let copied=false;try{copied=document.execCommand("copy");}catch{}textarea.remove();$("copy-source").focus();toast(copied?"Code excerpt copied":"Select the code to copy it in this browser");}
+});
+const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
+function setMotion(enabled){document.documentElement.dataset.motion=enabled?"on":"off";$("motion-toggle").setAttribute("aria-pressed",String(enabled));$("motion-toggle").textContent=enabled?"Motion on":"Motion off";if(!enabled)stopReplay();}
+setMotion(!reducedMotion.matches);$("motion-toggle").addEventListener("click",()=>setMotion(document.documentElement.dataset.motion!=="on"));reducedMotion.addEventListener("change",event=>setMotion(!event.matches));
+function updateProgress(){const distance=document.documentElement.scrollHeight-innerHeight;$("reading-progress").style.width=(distance>0?Math.min(100,scrollY/distance*100):0)+"%";}
+window.addEventListener("scroll",updateProgress,{passive:true});window.addEventListener("resize",updateProgress);
+showStage(0);showSource("guard");updateBounds();updateProgress();
+</script>
+</body>
+</html>
