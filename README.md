@@ -1,14 +1,5 @@
 # Mender
 
-<a href="docs/media/mender-demo.mp4">
-  <img src="docs/media/mender-demo-poster.png" alt="Watch Mender diagnose a crash and install a new runtime repair" width="480">
-</a>
-
-**[Watch the demonstration — 4:39, 1080p](docs/media/mender-demo.mp4).** Fresh crash
-capture, Zword decompilation, newly written C, Windows compilation, inline hook
-installation, and six regression checks. The video is silent. Its
-[technical notes and measured results](docs/demo.md) explain what was tested.
-
 Mender investigates Windows application crashes and builds native runtime
 repairs. A host agent collects evidence, an AI agent examines the binary, and a
 Windows worker compiles the proposed C correction into a DLL. A native debugger
@@ -30,6 +21,14 @@ flowchart LR
     E --> F[Signed repair publication]
     F --> G[Install on next launch and detach]
 ```
+
+## Demo 
+https://github.com/user-attachments/assets/5f605c3b-f565-42c5-9d99-dc11b1f7ed3f
+
+**[Watch the demonstration — 4:39, 1080p](docs/media/mender-demo.mp4).** Fresh crash
+capture, [Zword](https://github.com/sai2fast/zword) decompilation, newly written C, Windows compilation, inline hook
+installation, and six regression checks. The video is silent. Its
+[technical notes and measured results](docs/demo.md) explain what was tested.
 
 ## What is included
 
